@@ -1,0 +1,58 @@
+# Render Blueprint for the Universal Tech Studio static site.
+# Render ignores dist/_redirects and dist/_headers, so the same rules live here.
+# Keep the redirects in step with scripts/redirects.mjs.
+services:
+  - type: web
+    name: universal-tech-studio
+    runtime: static
+    branch: main
+    buildCommand: npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Set SITE_URL in the Render dashboard to the live address
+      # (for example https://universal-tech-studio.onrender.com) to emit canonicals and sitemap.xml.
+      - key: SITE_URL
+        sync: false
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=3600
+    routes:
+      - type: redirect
+        source: /about-section.html
+        destination: /about.html
+      - type: redirect
+        source: /about-section-5.html
+        destination: /about.html
+      - type: redirect
+        source: /work-abulm.html
+        destination: /work.html
+      - type: redirect
+        source: /work-showcase-pages.html
+        destination: /work.html
+      - type: redirect
+        source: /features-section.html
+        destination: /services.html
+      - type: redirect
+        source: /index-former-home.html
+        destination: /index.html
+      - type: redirect
+        source: /dropdown-animated.html
+        destination: /services.html
+      - type: redirect
+        source: /data-storage-page.html
+        destination: /services.html
+      - type: redirect
+        source: /about-cloud-storage.html
+        destination: /services.html

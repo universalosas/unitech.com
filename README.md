@@ -1,6 +1,6 @@
 # Universal Tech Studio
 
-A complete redesign of the existing UniTech website, focused on software development, AI and automation, AI integration for schools, and branding/graphic design.
+A complete redesign of the existing UniTech website, focused on software development, AI and automation, school websites, portals and mobile apps, and branding/graphic design.
 
 ## Preview
 
@@ -58,13 +58,15 @@ These are technical SEO foundations; rankings and indexing are not guaranteed. N
 - The existing FormSubmit destination is preserved. The form validates required fields, preselects services from incoming links, prevents repeated submission while a request is pending, and preserves entered details if delivery cannot be confirmed.
 - The live third-party delivery path has **not** been exercised. Before launch, submit one authorised enquiry from the real hosting domain, confirm provider activation and check inbox delivery. This review did not send an email or WhatsApp message.
 - Portfolio entries are explicitly presented as studio concepts, not verified client work. Replace them with approved screenshots and project details when available. Edit `projects` in `scripts/generate.mjs`; add optimised images under `assets` and keep useful alternative text and explicit image dimensions.
-- School workflow examples are local illustrations, not a connected AI assistant. They collect no learner information.
+- School service examples are local illustrations of website, portal and app experiences. They collect no learner information. The school enquiry links preselect the service, and the enquiry form includes a school-service selector.
 
 ## Accessibility and motion
 
 Semantic HTML, native details accordions, labelled inputs, keyboard-visible focus, a skip link, a mobile menu with Escape/focus handling, and reduced-motion support are included. The footer lets visitors pause motion. That preference is the only local-storage value used by the site.
 
-Animations use CSS transforms and opacity, with IntersectionObserver for scroll reveals and a small pointer response on the desktop artwork. There is no scroll hijacking, autoplay video or animation framework. Most content is usable without JavaScript.
+Body copy is 16–18px, with larger controls, captions and footer text across phone, tablet and desktop layouts. The navigation switches to a menu on tablets so links remain readable.
+
+Scroll position drives reversible text/card movement, subtle artwork parallax and rounded panel transitions, following the supplied Circle website reference. IntersectionObserver limits animation work to nearby elements; one animation frame batches geometry reads before style updates. Native scrolling is retained, with no animation framework or autoplay video. Keyboard-focused content stays fully visible. Pause motion and the operating system’s reduced-motion preference disable the scroll effects; most content is usable without JavaScript.
 
 ## Review evidence
 

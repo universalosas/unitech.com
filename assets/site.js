@@ -7,6 +7,7 @@
   let pausedByUser = false;
   try { pausedByUser = localStorage.getItem('unitech-motion') === 'paused'; } catch { /* Storage can be unavailable in private browsing. */ }
   const motionOff = () => pausedByUser || reduceMotion.matches;
+  let refreshFlow = () => {};
   function applyMotion() {
     root.classList.toggle('motion-paused', motionOff());
     if (motionButton) {
@@ -14,6 +15,7 @@
       motionButton.setAttribute('aria-pressed', String(motionOff()));
       motionButton.disabled = reduceMotion.matches;
     }
+    refreshFlow();
   }
   applyMotion();
   reduceMotion.addEventListener('change', applyMotion);
@@ -70,27 +72,102 @@
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
   });
-  window.matchMedia('(min-width: 701px)').addEventListener('change', e => { if (e.matches) closeMenu(); });
+  window.matchMedia('(min-width: 1001px)').addEventListener('change', e => { if (e.matches) closeMenu(); });
 
-  if ('IntersectionObserver' in window && !motionOff()) {
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
-        }
+  // Scroll position drives the same choreography in either direction. Only
+  // nearby elements are measured, with all reads before compositor-only writes.
+  if ('IntersectionObserver' in window) {
+    const itemSelector = [
+      '.reveal', '.section-heading > div', '.section-heading > p',
+      '.section-intro > *', '.school-feature-copy > *',
+      '.faq-section .split-section > div:first-child > *',
+      '.studio-statement .container > *', '.big-cta',
+      '.cta-section > .container > p', '.about-story > p',
+      '.project-story > div:first-child', '.project-invitation', '.scope-note'
+    ].join(',');
+    const panelSelector = '.work-section,.studio-statement,.cta-section,.demo-section,.principles-band,.values-section';
+    const artSelector = '.hero-art,.school-hero-art,.about-banner img,.project-detail-visual';
+    const items = [...document.querySelectorAll(itemSelector)].map(el => ({ el, type: 'item', y: 0 }));
+    const panels = [...document.querySelectorAll(panelSelector)].map(el => ({ el, type: 'panel', y: 0 }));
+    const art = [...document.querySelectorAll(artSelector)].map(el => ({ el, type: 'art', y: 0 }));
+    const entries = [...items, ...panels, ...art];
+    const lookup = new Map(entries.map(entry => [entry.el, entry]));
+    const active = new Set();
+    let frame = 0;
+    const clamp = value => Math.max(0, Math.min(1, value));
+    const smooth = value => value * value * (3 - 2 * value);
+    items.forEach(({ el }) => {
+      el.classList.add('flow-item');
+      if (el.matches('.project-card,.school-feature-art,.service-detail-art,.benefit-card')) el.classList.add('flow-card');
+    });
+    panels.forEach(({ el }) => el.classList.add('flow-panel'));
+    art.forEach(({ el }) => el.classList.add('flow-art'));
+
+    function updateFlow() {
+      frame = 0;
+      if (motionOff()) return;
+      const height = window.innerHeight;
+      const compact = window.innerWidth <= 700;
+      const measurements = [...active].map(entry => {
+        const rect = entry.el.getBoundingClientRect();
+        // Translate is separate from scale, whose origin is the top edge.
+        const focused = entry.type === 'item' && entry.el.matches(':focus-within');
+        const top = rect.top - (focused ? 0 : entry.y);
+        return { entry, top, bottom: top + entry.el.offsetHeight, focused };
       });
-    }, { threshold: 0.08, rootMargin: '0px 0px 30px 0px' });
-    document.querySelectorAll('.reveal').forEach(el => {
-      // Never hide content already within the viewport.
-      if (el.getBoundingClientRect().top > window.innerHeight) el.classList.add('reveal-ready');
-      observer.observe(el);
-    });
-    // Anchor navigation must not leave a target waiting for a reveal.
-    window.addEventListener('hashchange', () => {
-      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      target?.querySelectorAll('.reveal-ready').forEach(el => el.classList.add('is-visible'));
-    });
+      for (const { entry, top, bottom, focused } of measurements) {
+        const { el, type } = entry;
+        if (type === 'panel') {
+          const entering = smooth(clamp(top / height));
+          const leaving = smooth(clamp(1 - bottom / (height * .65)));
+          const edge = Math.max(entering, leaving);
+          el.style.setProperty('--panel-inset', `${(edge * (compact ? 10 : 28)).toFixed(2)}px`);
+          el.style.setProperty('--panel-radius', `${(edge * (compact ? 24 : 48)).toFixed(2)}px`);
+        } else if (type === 'art') {
+          entry.y = (clamp((height - top) / (height + el.offsetHeight)) - .5) * (compact ? -32 : -80);
+          el.style.setProperty('--flow-y', `${entry.y.toFixed(2)}px`);
+        } else {
+          const entering = focused ? 0 : smooth(clamp((top - height * .72) / (height * .28)));
+          const leaving = focused ? 0 : smooth(clamp((height * .17 - bottom) / (height * .17)));
+          const edge = Math.max(entering, leaving);
+          const distance = el.classList.contains('flow-card') ? 70 : 42;
+          entry.y = (entering - leaving) * distance * (compact ? .65 : 1);
+          el.style.setProperty('--flow-y', `${entry.y.toFixed(2)}px`);
+          el.style.setProperty('--flow-opacity', (1 - edge * .8).toFixed(3));
+          el.style.setProperty('--flow-scale', (1 - edge * .035).toFixed(4));
+        }
+      }
+    }
+    function queueFlow() {
+      if (!frame && !motionOff()) frame = requestAnimationFrame(updateFlow);
+    }
+    const observer = new IntersectionObserver(changes => {
+      changes.forEach(change => {
+        const entry = lookup.get(change.target);
+        if (change.isIntersecting) active.add(entry);
+        else active.delete(entry);
+      });
+      queueFlow();
+    }, { rootMargin: '120px 0px' });
+    entries.forEach(entry => observer.observe(entry.el));
+    refreshFlow = () => {
+      if (motionOff()) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        entries.forEach(entry => {
+          entry.y = 0;
+          ['--flow-y', '--flow-opacity', '--flow-scale', '--panel-inset', '--panel-radius'].forEach(name => entry.el.style.removeProperty(name));
+        });
+      } else queueFlow();
+    };
+    window.addEventListener('scroll', queueFlow, { passive: true });
+    window.addEventListener('resize', queueFlow, { passive: true });
+    window.addEventListener('hashchange', queueFlow);
+    document.addEventListener('toggle', queueFlow, true);
+    document.addEventListener('focusin', queueFlow);
+    document.addEventListener('focusout', queueFlow);
+    if ('ResizeObserver' in window) new ResizeObserver(queueFlow).observe(main);
+    document.fonts?.ready.then(queueFlow);
   }
 
   const heroArt = document.querySelector('.hero-art');
@@ -120,30 +197,30 @@
     let count = 0;
     projects.forEach(project => {
       project.hidden = filter !== 'all' && project.dataset.category !== filter;
-      if (!project.hidden) { count++; project.classList.add('is-visible'); }
+      if (!project.hidden) count++;
     });
     const counter = document.querySelector('.results-count');
     if (counter) counter.textContent = `${count} exploration${count === 1 ? '' : 's'}`;
   }));
 
   const examples = {
-    lesson: {
-      prompt: 'Help me plan an engaging lesson about the water cycle.',
-      title: 'A starting point for your lesson',
-      steps: ['Begin with a question: where does rain come from?', 'Explore evaporation, condensation and precipitation.', 'Try a simple classroom demonstration.', 'Adapt the activities to your curriculum and learners.'],
-      note: 'Your expertise shapes the final lesson. Always review AI suggestions for accuracy and suitability.'
+    website: {
+      prompt: 'A parent wants to learn about your school and apply for admission.',
+      title: 'A clear first impression',
+      steps: ['Discover the school, its programmes and facilities.', 'Browse galleries and read the latest announcements.', 'Find admissions information and results access.', 'Contact the school to take the next step.'],
+      note: 'A responsive website makes school information easy to find on phones, tablets and computers.'
     },
-    admin: {
-      prompt: 'Help our school team prepare a clear weekly update for parents.',
-      title: 'A simpler communication workflow',
-      steps: ['Gather approved dates and announcements.', 'Organise the update into clear, short sections.', 'Draft a friendly message for staff to review.', 'Check details and send through the school’s existing channel.'],
-      note: 'School staff review and approve the final message. Avoid sharing student information with unapproved tools.'
+    portal: {
+      prompt: 'A family needs to keep up with school progress and everyday tasks.',
+      title: 'One place for the school day',
+      steps: ['Sign in through a student, parent or teacher account.', 'Check fees, results and attendance with the appropriate permissions.', 'Manage assignments and view progress reports.', 'Read school notices and keep everyone informed.'],
+      note: 'Account permissions are planned around each role, so people can access the information relevant to them.'
     },
-    literacy: {
-      prompt: 'How can we help students think critically about AI?',
-      title: 'Curiosity, with a critical eye',
-      steps: ['Explore what AI can and cannot do with age-appropriate examples.', 'Compare an AI response with a trusted learning resource.', 'Discuss accuracy, bias and why sources matter.', 'Reflect on when to use a tool and when to think independently.'],
-      note: 'Educators guide every activity and select tools appropriate to their school’s policies and learners.'
+    app: {
+      prompt: 'A student or parent wants school updates and learning tools on their phone.',
+      title: 'Your school, close at hand',
+      steps: ['Open the school app on Android or iOS.', 'Access lessons and keep track of assignments.', 'Read announcements and view results.', 'Stay in touch through the school’s communication features.'],
+      note: 'We agree the supported platforms, features and any connections to your school portal during planning.'
     }
   };
   document.querySelectorAll('[data-demo]').forEach(button => button.addEventListener('click', () => {
@@ -163,6 +240,19 @@
     const requestedService = new URLSearchParams(location.search).get('service');
     const serviceInput = [...form.querySelectorAll('input[name="service"]')].find(input => input.value === requestedService);
     if (serviceInput) serviceInput.checked = true;
+    const schoolField = form.querySelector('[data-school-field]');
+    const schoolSelect = form.elements.school_service;
+    const requestedSchoolService = new URLSearchParams(location.search).get('school');
+    if (schoolSelect && [...schoolSelect.options].some(option => option.value === requestedSchoolService)) {
+      schoolSelect.value = requestedSchoolService;
+    }
+    function updateSchoolField() {
+      const isSchool = form.querySelector('input[name="service"]:checked')?.value === 'education';
+      if (schoolField) schoolField.hidden = !isSchool;
+      if (schoolSelect) schoolSelect.disabled = !isSchool;
+    }
+    form.querySelectorAll('input[name="service"]').forEach(input => input.addEventListener('change', updateSchoolField));
+    updateSchoolField();
     const status = form.querySelector('.form-status');
     const submit = form.querySelector('[type="submit"]');
     let sending = false;
@@ -188,6 +278,7 @@
         if (!response.ok || (result.success !== true && result.success !== 'true')) throw new Error('Delivery not confirmed');
         status.textContent = 'Your enquiry has been submitted. Thank you for sharing your idea — we look forward to talking with you.';
         form.reset();
+        updateSchoolField();
       } catch {
         status.classList.add('error');
         status.textContent = 'We couldn’t confirm delivery. Your details are still here. Please email unitechsol21@gmail.com, or try again later.';
